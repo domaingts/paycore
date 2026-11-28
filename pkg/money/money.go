@@ -1,17 +1,40 @@
 package money
 
-import "fmt"
+import "errors"
+
+var (
+	ErrUnsupportedCurrency = errors.New("money: unsupported ISO-4217 currency")
+	ErrCurrencyMismatch    = errors.New("money: currency mismatch in arithmetic")
+	ErrNegativeAllocation  = errors.New("money: invalid ratio for allocation")
+	ErrDivisionbyZero      = errors.New("money: empty allocation ratios")
+	ErrArithmeticOverflow  = errors.New("money: int64 arthmetic overflow")
+)
+
+type Currency string
+
+const (
+	USD Currency = "USD"
+	CNY Currency = "CNY"
+	JPY Currency = "JPY"
+)
+
+type CurrencySpec struct {
+	Code     Currency
+	Symbol   string
+	Exponent int
+}
 
 type Money struct {
-	Amount   int64  `json:"amount"`
-	Currency string `json:"currency"`
+	Amount   int64    `json:"amount"`
+	Currency Currency `json:"currency"`
 }
 
-func New(amount int64, currency string) (Money, error) {
-	if len(currency) != 3 {
-		return Money{}, fmt.Errorf("invalid ISO 4217 currenc: %s", currency)
-	}
-	return Money{Amount: amount, Currency: currency}, nil
+type Calculator interface {
+	Spec(c Currency) (CurrencySpec, error)
+	New(amount int64, c Currency) (Money, error)
+	Add(a, b Money) (Money, error)
+	Sub(a, b Money) (Money, error)
+	MultiplyBps(m Money, bps int64) (Money, error)
+	Allocate(total Money, ratios []int64) ([]Money, error)
+	FormatDisplay(m Money) string
 }
-
-func (m Money) IsPositive() bool { return m.Amount > 0 }
