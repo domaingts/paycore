@@ -11,7 +11,7 @@ type AES256GCMCipher struct {
 	aead cipher.AEAD
 }
 
-func NewAES256GCPCipher(key []byte) (*AES256GCMCipher, error) {
+func NewAES256GCMCipher(key []byte) (*AES256GCMCipher, error) {
 	if len(key) != 32 {
 		return nil, ErrInvalidKeyLength
 	}
