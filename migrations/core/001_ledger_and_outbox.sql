@@ -45,3 +45,39 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_ledger_entries_account_seq UNIQUE (account_id, seq_no)
 );
+
+CREATE OR REPLACE FUNCTION prevent_immutable_ledger_mutation()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION 'immutable_violation: table % is append-only; use a reversal journal instead of %', TG_TABLE_NAME, TG_OP
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_immutable_ledger_entries ON ledger_entries;
+CREATE TRIGGER trg_immutable_ledger_entries
+    BEFORE UPDATE OR DELETE ON ledger_entries
+    FOR EACH ROW EXECUTE FUNCTION prevent_immutable_ledger_mutation();
+
+DROP TRIGGER IF EXISTS trg_immutable_journal_transactions ON journal_transactions;
+CREATE TRIGGER trg_immutable_journal_transactions
+    BEFORE UPDATE OR DELETE ON journal_transactions
+    FOR EACH ROW EXECUTE FUNCTION prevent_immutable_ledger_mutation();
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+    id              UUID PRIMARY KEY,
+    aggregate_type  VARCHAR(40) NOT NULL,
+    aggregate_id    VARCHAR(64) NOT NULL,
+    event_type      VARCHAR(60) NOT NULL,
+    payload         JSONB       NOT NULL,
+    status          VARCHAR(16) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PUBLISHED', 'DEAD')),
+    attempts        INT         NOT NULL DEFAULT 0,
+    last_error      TEXT        NOT NULL DEFAULT '',
+    next_retry_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    published_at    TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_outbox_pending_poll
+    ON outbox_events (next_retry_at, created_at)
+    WHERE status = 'PENDING';

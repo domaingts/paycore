@@ -22,6 +22,7 @@ type Event struct {
 	Status        EventStatus
 	Attempts      int
 	NextRetryAt   time.Time
+	CreatedAt     time.Time
 }
 
 type TxExec interface {
