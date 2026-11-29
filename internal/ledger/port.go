@@ -70,7 +70,7 @@ type Account struct {
 type EntryLine struct {
 	AccountID string
 	Direction Direction
-	Amount    int
+	Amount    int64
 }
 
 type PostJournalCmd struct {
@@ -88,7 +88,7 @@ type LedgerEntry struct {
 	AccountID    string
 	SeqNo        int64
 	Direction    Direction
-	Amount       int
+	Amount       int64
 	BalanceAfter int64
 	PreEntryHash string
 	EntryHash    string
@@ -103,6 +103,7 @@ type Journal struct {
 	Currency       money.Currency
 	Description    string
 	Entries        []LedgerEntry
+	CreatedAt      time.Time
 }
 
 type CreateAccountCmd struct {
@@ -125,7 +126,7 @@ type ChainVerifyResult struct {
 
 type Service interface {
 	EnsureAccount(ctx context.Context, cmd CreateAccountCmd) (*Account, error)
-	EnshureShardAccounts(ctx context.Context, cmd CreateAccountCmd, shardCount int) ([]*Account, error)
+	EnsureShardedAccounts(ctx context.Context, cmd CreateAccountCmd, shardCount int) ([]*Account, error)
 	PickShardAccount(ctx context.Context, ownerType, ownerID string, purpose AccountPurpose, currency money.Currency, routingKey string) (*Account, error)
 	GetAccount(ctx context.Context, ownerType, ownerID string, purpose AccountPurpose, currency money.Currency) (*Account, error)
 	GetConsolidatedBalance(ctx context.Context, ownerType, ownerID string, purpose AccountPurpose, currency money.Currency) (money.Money, error)
