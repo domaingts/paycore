@@ -93,7 +93,7 @@ func (o *PostgresOutbox) PollOnce(ctx context.Context, batchSize int) (int, erro
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	rows, err := tx.Query(ctx, `
-		SELECT id, aggregate_type, aggregate_id, event_type, payload, status, attemps, next_retry_at, create_at
+		SELECT id, aggregate_type, aggregate_id, event_type, payload, status, attempts, next_retry_at, created_at
 		FROM outbox_events
 		WHERE status = 'PENDING'
 			AND next_retry_at <= NOW()

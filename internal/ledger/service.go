@@ -64,7 +64,7 @@ func (s *PostgresService) ensureAccountShard(ctx context.Context, cmd CreateAcco
 		INSERT INTO accounts (
 			id, owner_type, owner_id, account_type, purpose, currency,
 			shard_index, cached_balance, allow_negative, last_entry_hash, status
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'ACTIVE')
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 'ACTIVE')
 		ON CONFLICT (owner_type, owner_id, purpose, currency, shard_index) DO NOTHING
 	`, newID, cmd.OwnerType, cmd.OwnerID, string(cmd.AccountType), string(cmd.Purpose),
 		string(cmd.Currency), shardIdx, cmd.AllowNegative, GenesisEntryHash)
@@ -192,9 +192,10 @@ func (s *PostgresService) PostJournal(ctx context.Context, cmd PostJournalCmd) (
 		}
 		switch line.Direction {
 		case Debit:
-			totalCredit.Add(totalDebit, big.NewInt(line.Amount))
+			totalDebit.Add(totalDebit, big.NewInt(line.Amount))
 		case Credit:
 			totalCredit.Add(totalCredit, big.NewInt(line.Amount))
+
 		default:
 			return nil, fmt.Errorf("ledger: invalid direction %q", line.Direction)
 		}
@@ -480,7 +481,7 @@ func (s *PostgresService) getJournalByIdempotencyKey(ctx context.Context, idemKe
 		FROM ledger_entries
 		WHERE journal_id = $1
 		ORDER BY seq_no ASC, id ASC
-	`)
+	`, j.ID)
 	if err != nil {
 		return nil, err
 	}
