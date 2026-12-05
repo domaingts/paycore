@@ -141,7 +141,7 @@ func TestConcurrentBidirectionalStressZeroDeadlock(t *testing.T) {
 						{AccountID: users[toIdx].ID, Direction: ledger.Credit, Amount: amt},
 					},
 				})
-				if err != nil {
+				if err == nil {
 					successCount.Add(1)
 				} else if errors.Is(err, ledger.ErrInsufficientFunds) {
 					insufficientCount.Add(1)
@@ -324,66 +324,66 @@ func TestHotAccountShardingAndTamperDetection(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("post fee %d: %v", i, err)
 		}
-		if len(hitShards) < 6 {
-			t.Fatalf("expected fee writes spread across multiple shards, only hit %d shards", len(hitShards))
-		}
-		totalFee, err := svc.GetConsolidatedBalance(ctx, "SYSTEM", prefix+"_PLATFORM", ledger.PurposePlatformFee, money.USD)
-		if err != nil || totalFee.Amount != 8000 {
-			t.Fatalf("consolidated fee = %+v, err=%v, want 8000", totalFee, err)
-		}
+	}
+	if len(hitShards) < 6 {
+		t.Fatalf("expected fee writes spread across multiple shards, only hit %d shards", len(hitShards))
+	}
+	totalFee, err := svc.GetConsolidatedBalance(ctx, "SYSTEM", prefix+"_PLATFORM", ledger.PurposePlatformFee, money.USD)
+	if err != nil || totalFee.Amount != 8000 {
+		t.Fatalf("consolidated fee = %+v, err=%v, want 8000", totalFee, err)
+	}
 
-		if _, err := pool.Exec(ctx, `UPDATE ledger_entries SET amount = 999999 WHERE account_id = $1`, payer.ID); err == nil {
-			t.Fatal("CRITICAL: ledger_entries UPDATE succeeded, append-only trigger missing!")
-		}
-		if _, err := pool.Exec(ctx, `DELETE FROM ledger_entries WHERE account_id = $1`, payer.ID); err == nil {
-			t.Fatal("CRITICAL: ledger_entries DELETE succeeded, append-only trigger missing!")
-		}
+	if _, err := pool.Exec(ctx, `UPDATE ledger_entries SET amount = 999999 WHERE account_id = $1`, payer.ID); err == nil {
+		t.Fatal("CRITICAL: ledger_entries UPDATE succeeded, append-only trigger missing!")
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM ledger_entries WHERE account_id = $1`, payer.ID); err == nil {
+		t.Fatal("CRITICAL: ledger_entries DELETE succeeded, append-only trigger missing!")
+	}
 
-		bob, _ := svc.EnsureAccount(ctx, ledger.CreateAccountCmd{
-			OwnerType: "USER", OwnerID: prefix + "_bob", AccountType: ledger.TypeLiability,
-			Purpose: ledger.PurposeAvailable, Currency: money.USD,
-		})
-		_, _ = svc.PostJournal(ctx, ledger.PostJournalCmd{
-			IdempotencyKey: prefix + ":bob_init", BizType: "TOPUP", BizOrderID: "b1", Currency: money.USD,
-			Entries: []ledger.EntryLine{
-				{AccountID: payer.ID, Direction: ledger.Debit, Amount: 2000},
-				{AccountID: bob.ID, Direction: ledger.Credit, Amount: 2000},
-			},
-		})
-		if err := svc.SetAccountStatus(ctx, bob.ID, ledger.AccountFrozen, "recon short discrepancy"); err != nil {
-			t.Fatalf("freeze bob: %v", err)
-		}
+	bob, _ := svc.EnsureAccount(ctx, ledger.CreateAccountCmd{
+		OwnerType: "USER", OwnerID: prefix + "_bob", AccountType: ledger.TypeLiability,
+		Purpose: ledger.PurposeAvailable, Currency: money.USD,
+	})
+	_, _ = svc.PostJournal(ctx, ledger.PostJournalCmd{
+		IdempotencyKey: prefix + ":bob_init", BizType: "TOPUP", BizOrderID: "b1", Currency: money.USD,
+		Entries: []ledger.EntryLine{
+			{AccountID: payer.ID, Direction: ledger.Debit, Amount: 2000},
+			{AccountID: bob.ID, Direction: ledger.Credit, Amount: 2000},
+		},
+	})
+	if err := svc.SetAccountStatus(ctx, bob.ID, ledger.AccountFrozen, "recon short discrepancy"); err != nil {
+		t.Fatalf("freeze bob: %v", err)
+	}
 
-		_, err = svc.PostJournal(ctx, ledger.PostJournalCmd{
-			IdempotencyKey: prefix + ":bob_spend", BizType: "P2P", BizOrderID: "b2", Currency: money.USD,
-			Entries: []ledger.EntryLine{
-				{AccountID: bob.ID, Direction: ledger.Debit, Amount: 500},
-				{AccountID: shards[0].ID, Direction: ledger.Credit, Amount: 500},
-			},
-		})
-		if !errors.Is(err, ledger.ErrAccountFrozen) {
-			t.Fatalf("expected ErrAccountFrozen on frozen debit, got %v", err)
-		}
+	_, err = svc.PostJournal(ctx, ledger.PostJournalCmd{
+		IdempotencyKey: prefix + ":bob_spend", BizType: "P2P", BizOrderID: "b2", Currency: money.USD,
+		Entries: []ledger.EntryLine{
+			{AccountID: bob.ID, Direction: ledger.Debit, Amount: 500},
+			{AccountID: shards[0].ID, Direction: ledger.Credit, Amount: 500},
+		},
+	})
+	if !errors.Is(err, ledger.ErrAccountFrozen) {
+		t.Fatalf("expected ErrAccountFrozen on frozen debit, got %v", err)
+	}
 
-		if _, err := svc.PostJournal(ctx, ledger.PostJournalCmd{
-			IdempotencyKey: prefix + ":bob_refund", BizType: "REFUND", BizOrderID: "b3", Currency: money.USD,
-			Entries: []ledger.EntryLine{
-				{AccountID: payer.ID, Direction: ledger.Debit, Amount: 300},
-				{AccountID: bob.ID, Direction: ledger.Credit, Amount: 300},
-			},
-		}); err != nil {
-			t.Fatalf("expected credit refund to frozen account to succeed, got %v", err)
-		}
+	if _, err := svc.PostJournal(ctx, ledger.PostJournalCmd{
+		IdempotencyKey: prefix + ":bob_refund", BizType: "REFUND", BizOrderID: "b3", Currency: money.USD,
+		Entries: []ledger.EntryLine{
+			{AccountID: payer.ID, Direction: ledger.Debit, Amount: 300},
+			{AccountID: bob.ID, Direction: ledger.Credit, Amount: 300},
+		},
+	}); err != nil {
+		t.Fatalf("expected credit refund to frozen account to succeed, got %v", err)
+	}
 
-		if _, err := pool.Exec(ctx, `UPDATE accounts SET cached_balance = cached_balance + 1000000 WHERE id = $1`, bob.ID); err != nil {
-			t.Fatalf("simulate dba tamper: %v", err)
-		}
-		auditRes, err := svc.VerifyAccountIntegrity(ctx, bob.ID)
-		if err != nil {
-			t.Fatalf("verify tampered account: %v", err)
-		}
-		if auditRes.IsChainValid {
-			t.Fatal("CRITICAL: rogue DBA balance tampering went undetected!")
-		}
+	if _, err := pool.Exec(ctx, `UPDATE accounts SET cached_balance = cached_balance + 1000000 WHERE id = $1`, bob.ID); err != nil {
+		t.Fatalf("simulate dba tamper: %v", err)
+	}
+	auditRes, err := svc.VerifyAccountIntegrity(ctx, bob.ID)
+	if err != nil {
+		t.Fatalf("verify tampered account: %v", err)
+	}
+	if auditRes.IsChainValid {
+		t.Fatal("CRITICAL: rogue DBA balance tampering went undetected!")
 	}
 }

@@ -158,8 +158,8 @@ func (s *PostgresService) GetConsolidatedBalance(ctx context.Context, ownerType,
 	if err := s.pool.QueryRow(ctx, `
 		SELECT COUNT(*), COALESCE(SUM(cached_balance), 0)	
 		FROM accounts
-		WHERE owner_type = $1 AND owner_id = $2 AND purpose = $3 AND currency $4
-	`, ownerType, ownerID, string(purpose), string(currency)); err != nil {
+		WHERE owner_type = $1 AND owner_id = $2 AND purpose = $3 AND currency = $4
+	`, ownerType, ownerID, string(purpose), string(currency)).Scan(&count, &sum); err != nil {
 		return money.Money{}, nil
 	}
 	if count == 0 {
@@ -443,7 +443,7 @@ func (s *PostgresService) VerifyAccountIntegrity(ctx context.Context, accountID 
 		return nil, err
 	}
 
-	if count != expectedSeq || prevHash != headHash || runningBal != cachedBal {
+	if count != expectedTotalSeq || prevHash != headHash || runningBal != cachedBal {
 		return &ChainVerifyResult{
 			AccountID:       accountID,
 			CheckedEntries:  count,
